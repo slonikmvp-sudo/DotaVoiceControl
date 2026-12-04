@@ -1,0 +1,38 @@
+name: Publish verified Dota Voice Control archives
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-assets/v1.1.1]
+    paths: [.github/workflows/publish-v1.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build offline Windows distribution from the release source
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = 57fb84aded58123e755fa996e55b9c44ee3bb123
+          mkdir delivery
+          git archive --format=zip --prefix=DotaVoiceControl/ -o delivery/DotaVoiceControl-Source.zip HEAD^
+          docker run --rm -v "$PWD:/src" -w /src debian:trixie-slim sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends ca-certificates nsis python3
+            python3 tools/build_windows.py --out delivery'
+          unzip -tq delivery/DotaVoiceControl-Portable-x64.zip
+          cd delivery
+          sha256sum *.zip *.exe > SHA256SUMS
+      - name: Attach archives and publish draft
+        working-directory: delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          test "$(gh release view v1.1.1 --json isDraft --jq .isDraft)" = true
+          gh release upload v1.1.1 *.zip *.exe SHA256SUMS --clobber
+          gh release edit v1.1.1 --draft=false
