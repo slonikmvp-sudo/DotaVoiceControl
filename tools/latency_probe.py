@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from dvc.speech import NativeVosk
+from dvc.platform_win import memory_mb
 
 def fixture(name):
     with wave.open(str(ROOT/'tests/fixtures'/f'{name}.wav')) as f:
@@ -26,9 +27,10 @@ def run(mode):
         if mode!='baseline':
             from dvc.endpoint import SpeechSegmenter
             segment=SpeechSegmenter(model,mode)
-        end=endpoint(data)
+        end=endpoint(ru) if name == "шум + защита" else endpoint(data)
         step=1280 if mode=='baseline' else 640
         start=time.monotonic()
+        cpu_start=time.process_time()
         events=[]
         for i in range(0,len(data)+32000,step):
             chunk=(data[i:i+step]+bytes(step))[:step]
@@ -37,7 +39,9 @@ def run(mode):
             if res and res.get('text'):
                 now=time.monotonic()
                 events.append([res['text'],round((now-start)*1000),round(min(w['conf'] for w in res['result']),2)])
-        results.append(dict(case=name,end_ms=round(end*1000),events=events))
+        results.append(dict(case=name,end_ms=round(end*1000),events=events,
+                            cpu_ms=round((time.process_time()-cpu_start)*1000,1),
+                            rss_mib=round(memory_mb(),1)))
         model.close()
     return results
 if __name__=='__main__':

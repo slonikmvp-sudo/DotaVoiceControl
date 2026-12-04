@@ -7,10 +7,10 @@ import re
 import tempfile
 import time
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local/share")) / "DotaVoiceControl"
 ATTRS = ("Сила", "Ловкость", "Интеллект", "Универсальный")
@@ -138,19 +138,19 @@ class Library:
         self.patch = raw["patch"]
         self.heroes = {h["id"]: h for h in raw["heroes"]}
         presets = json.loads((ROOT/"assets/default-commands.json").read_text(encoding="utf8"))
+        self.common = tuple(common_defaults())
         self.base = {}
         for ident, hero in self.heroes.items():
-            self.base[ident] = [Action(**a, aliases=presets.get(a["id"], "")) for a in hero["actions"]]
+            self.base[ident] = [Action(**{**a, "upgrades": tuple(a.get("upgrades", ()))}, aliases=presets.get(a["id"], "")) for a in hero["actions"]]
 
     def actions(self, state, hero=None):
         hero = hero or state["hero"]
         local = state["profiles"].get(hero, {})
         result = []
-        for base, overrides in [(self.base[hero], local), (list(common_defaults()), state["common"])]:
+        for base, overrides in [(self.base[hero], local), (self.common, state["common"])]:
             for a in base:
-                d = asdict(a)
-                d.update(overrides.get(a.id, {}))
-                result.append(Action(**d))
+                override = overrides.get(a.id)
+                result.append(replace(a, **override) if override else a)
             for ident, change in overrides.items():
                 if ident.startswith("user_"):
                     result.append(Action(id=ident, **change))
