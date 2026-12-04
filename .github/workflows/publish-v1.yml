@@ -1,5 +1,6 @@
 name: Publish verified Dota Voice Control archives
 on:
+  workflow_dispatch:
   push:
     branches: [release-assets/v1.1.0]
     paths: [delivery/SHA256SUMS]
