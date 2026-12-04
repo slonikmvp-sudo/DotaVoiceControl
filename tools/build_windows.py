@@ -99,14 +99,12 @@ def package(tmp, out, makensis, work):
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
-    for name in ["main.py", "README.md"]:
+    for name in ["main.py", "README.md", "LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"]:
         shutil.copy2(ROOT / name, stage / name)
     (stage / "tools").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "tools/latency_probe.py", stage / "tools")
     shutil.copytree(ROOT / "tests/fixtures", stage / "tests/fixtures")
-    (stage / "docs").mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "docs/guide.html", stage / "docs/guide.html")
-    shutil.copy2(ROOT / "docs/guide.css", stage / "docs")
+    shutil.copytree(ROOT / "docs", stage / "docs")
     defines = {"STAGE": stage, "PROJECT": ROOT, "OUT": out, "MANIFEST": work / "uninstall.nsh"}
     flags = ["/V2" if os.name == "nt" else "-V2"] + [
         ("/D" if os.name == "nt" else "-D") + k + "=" + str(v) for k, v in defines.items()
