@@ -1,0 +1,32 @@
+name: Publish verified Dota Voice Control archives
+on:
+  push:
+    branches: [release-assets/v1.1.0]
+    paths: [delivery/SHA256SUMS]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and verify release archives
+        working-directory: delivery
+        run: |
+          set -eu
+          for kind in Portable-x64 Source; do
+            cat "DotaVoiceControl-$kind.zip.part-"* > "DotaVoiceControl-$kind.zip"
+          done
+          sha256sum -c SHA256SUMS
+      - name: Attach archives and publish draft
+        working-directory: delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          test "$(gh release view v1.1.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v1.1.0 DotaVoiceControl-Portable-x64.zip DotaVoiceControl-Source.zip
+          gh release edit v1.1.0 --draft=false
