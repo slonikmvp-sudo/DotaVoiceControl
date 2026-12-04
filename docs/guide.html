@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ru" xml:lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Dota Voice Control — руководство</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style>:root{color-scheme:dark}body{margin:0 auto;max-width:54rem;padding:3rem 1.6rem 6rem;background:#111419;color:#e2e5e9;font:17px/1.65 'Segoe UI',Arial,sans-serif}h1{font-weight:650;font-size:2.7rem;line-height:1.1;letter-spacing:-.04em}h2{font-weight:600;font-size:1.35rem;margin-top:2.3rem;border-top:1px solid #353b44;padding-top:1.25rem}li{margin:.55rem 0}strong,a{color:#ff9d7d}code{overflow-wrap:anywhere;color:#cfd6e3}header#title-block-header{display:none}img{max-width:100%}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Dota Voice Control — руководство</h1>
+</header>
+<h1 id="dota-voice-control">Dota Voice Control</h1>
+<p>Локальное голосовое управление способностями и горячими клавишами
+Dota 2 для Windows 10/11 x64.</p>
+<h2 id="установка">Установка</h2>
+<ol type="1">
+<li>Запустите <strong>DotaVoiceControl-Setup-x64.exe</strong>.
+Установщик размещает приложение в профиле текущего пользователя и
+создаёт ярлыки в меню «Пуск» и на рабочем столе. Обе речевые модели,
+портреты и каталог входят в комплект.</li>
+<li>Для переносного запуска распакуйте <strong>весь</strong> архив
+DotaVoiceControl-Portable-x64.zip и откройте
+<strong>DotaVoiceControl.exe</strong> внутри папки. Настройки
+сохраняются в профиле Windows.</li>
+<li>Разрешите классическим приложениям доступ к микрофону в параметрах
+конфиденциальности Windows. При первом запуске приложение автоматически
+начинает слушать системный микрофон. Другое устройство можно выбрать в
+программе.</li>
+</ol>
+<h2 id="первая-команда">Первая команда</h2>
+<ol type="1">
+<li>Откройте <strong>Герои → Выбрать героя</strong>. В поиске введите
+английское имя. Начальный профиль Pudge содержит команды для четырёх
+способностей.</li>
+<li>В строке способности выберите клавишу из настроек Dota 2. Введите
+синонимы через запятую и нажмите Enter или перейдите в другое поле.
+Например, строка Meat Hook может содержать «хук, крюк, зацепи, кинь
+крюк». Для каждой фразы назначается одно действие. Пробелы, регистр и
+повторяющиеся синонимы нормализуются автоматически.</li>
+<li>Перейдите в <strong>Тестирование</strong>, произнесите команду и
+сделайте короткую паузу. На экране появятся фраза, уверенность,
+действие, клавиша, измеренная задержка и результат проверки. Громкость
+показывает индикатор «Входной сигнал» на странице героя. Если до входа в
+тест микрофон был на паузе, нажмите <strong>Начать тест</strong>. При
+выходе восстановится прежний режим.</li>
+<li>Вернитесь в <strong>Герои</strong> и переключитесь в Dota 2.
+Программа слушает непрерывно. Курсор и цель выбирает игрок. При обычном
+применении цель подтверждается вручную, при Quickcast действуют
+настройки игры.</li>
+</ol>
+<h2 id="профили-и-предметы">Профили и предметы</h2>
+<ul>
+<li><strong>Основные</strong> и <strong>Дополнительные</strong> содержат
+способности текущего героя, включая врождённые. Вкладки Scepter и Shard
+показывают выдаваемые и изменённые способности. Привязка одной
+способности общая для всех вкладок. У пассивных способностей игра
+обрабатывает нажатие согласно своим правилам.</li>
+<li><strong>+ Действие</strong> добавляет строку в дополнительные
+способности героя. Крестик очищает синонимы стандартного действия или
+удаляет пользовательскую строку.</li>
+<li><strong>Предметы</strong> включает шесть обычных слотов, нейтральный
+предмет и телепорт. <strong>Доп. команды</strong> содержит выбор героя и
+курьера, доставку, атаку, остановку и пользовательские действия. Эти
+привязки общие для профилей. Для доставки и возврата курьера сначала
+задайте горячую клавишу в игре.</li>
+<li>Изменения сохраняются по завершении редактирования. Словарь
+обновляется в текущем сеансе. Совпадающие фразы между разными действиями
+отклоняются, для общих команд проверяются все герои.</li>
+<li><strong>Экспорт</strong> сохраняет JSON с настройками и
+пользовательскими действиями выбранного героя. <strong>Импорт</strong>
+заменяет назначения этого героя из файла и активирует его. Общие
+предметы и настройки сохраняются отдельно.</li>
+<li>Для резервной копии всех настроек скопируйте файл
+<code>%LOCALAPPDATA%\DotaVoiceControl\settings.json</code>. Снимок
+каталога поставляется вместе с программой. <strong>Настройки → Обновить
+каталог</strong> получает новые данные Valve и OpenDota, изображения и
+применяет полный снимок.</li>
+</ul>
+<h2 id="управление-микрофоном">Управление микрофоном</h2>
+<ul>
+<li><strong>Ctrl + Alt + F8</strong> включает распознавание или ставит
+его на паузу. <strong>Ctrl + Shift + F12</strong> немедленно отключает
+команды. После аварийного стопа микрофон включается кнопкой в
+приложении. Занятые сочетания отмечаются в настройках.</li>
+<li>При наличии системного трея сворачивание и закрытие окна скрывают
+панель. Для завершения работы выберите <strong>Выход</strong> в меню
+значка. Автозапуск включается в настройках и действует для текущего
+пользователя.</li>
+<li>Выберите русский или английский в настройках. Одновременно
+загружается одна модель. Синонимы обоих языков могут находиться в одном
+поле. Чем выше порог уверенности, тем больше сомнительных результатов
+будет отклонено.</li>
+<li>Чувствительность регулирует порог обработки тихого сигнала.
+Подавление шума ослабляет тихие фоновые блоки. При обрыве захвата
+приложение повторяет подключение через три секунды. Устройство,
+выбранное по имени, должно вновь появиться под тем же именем.</li>
+<li>Окно тестирования показывает, какие фразы речевая модель не может
+представить. Для редких имён и игрового сленга добавьте произносимый
+синоним. При похожих фразах используйте более различимые варианты.</li>
+<li>Аудио обрабатывается в оперативной памяти. Журнал текущего сеанса
+содержит текст и результаты. Доступ к сети нужен для ручного обновления
+каталога. Во время игры голосовой чат и его настройки управляются самой
+игрой.</li>
+</ul>
+<h2 id="задержка-и-диагностика">Задержка и диагностика</h2>
+<p>Задержка отображается от последней границы слова, оценённой моделью
+по входным семплам, до решения в тесте или возврата Windows SendInput. В
+неё входят ожидание конца фразы, обработка и доставка результата. Это
+измерение приложения. Время исполнения способности движком игры измерить
+этим способом нельзя.</p>
+<p>В <strong>Настройки → Каталог и ресурсы</strong> отображаются рабочий
+набор памяти процесса и загрузка CPU в процентах одного логического
+ядра. Реальная задержка и влияние на FPS зависят от устройства, настроек
+драйвера и игры.</p>
+<p>Если программа распознаёт фразу, но игра не получает нажатие,
+проверьте активное окно, раскладку горячих клавиш и права запуска игры и
+приложения. Отпустите удерживаемый модификатор. Windows ограничивает
+SendInput между процессами с разными уровнями целостности. В открытом
+внутриигровом чате активным окном всё ещё является Dota 2, поэтому на
+время набора текста используйте паузу.</p>
+<p>Приложение отправляет пару событий нажатия и отпускания одной клавиши
+стандартным Windows API. Оно определяет активный процесс по имени
+исполняемого файла. Официального подтверждения совместимости с VAC у
+проекта нет.</p>
+<h2 id="разработка">Разработка</h2>
+<p>Исходный код, архитектура, сборка и проверка описаны в
+<code>docs/DEVELOPMENT.md</code> в исходном архиве. Версии и контрольные
+суммы зависимостей записаны в <code>packaging/dependencies.json</code>.
+Сведения о сторонних компонентах находятся в каталоге
+<code>licenses</code>.</p>
+</body>
+</html>
