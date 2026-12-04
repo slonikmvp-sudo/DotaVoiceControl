@@ -13,12 +13,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 57fb84aded58123e755fa996e55b9c44ee3bb123
       - name: Build offline Windows distribution from the release source
         run: |
           set -eu
-          test "$(git rev-parse HEAD^)" = 57fb84aded58123e755fa996e55b9c44ee3bb123
+          test "$(git rev-parse HEAD)" = 57fb84aded58123e755fa996e55b9c44ee3bb123
           mkdir delivery
-          git archive --format=zip --prefix=DotaVoiceControl/ -o delivery/DotaVoiceControl-Source.zip HEAD^
+          git archive --format=zip --prefix=DotaVoiceControl/ -o delivery/DotaVoiceControl-Source.zip HEAD
           docker run --rm -v "$PWD:/src" -w /src debian:trixie-slim sh -ec '
             apt-get update -qq
             apt-get install -y --no-install-recommends ca-certificates nsis python3
