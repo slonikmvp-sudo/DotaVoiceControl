@@ -1,0 +1,52 @@
+[
+  {
+    "file": "python.zip",
+    "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+    "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+  },
+  {
+    "file": "vosk-model-small-ru-0.22.zip",
+    "url": "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
+    "sha256": "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
+  },
+  {
+    "file": "vosk-model-small-en-us-0.15.zip",
+    "url": "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+    "sha256": "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+  },
+  {
+    "file": "wheels/PySide6_Essentials-6.8.3-cp39-abi3-win_amd64.whl",
+    "pypi": "PySide6_Essentials/6.8.3",
+    "sha256": "3c0fae5550aff69f2166f46476c36e0ef56ce73d84829eac4559770b0c034b07"
+  },
+  {
+    "file": "wheels/cffi-1.17.1-cp311-cp311-win_amd64.whl",
+    "pypi": "cffi/1.17.1",
+    "sha256": "caaf0640ef5f5517f49bc275eca1406b0ffa6aa184892812030f04c2abf589a0"
+  },
+  {
+    "file": "wheels/pycparser-2.22-py3-none-any.whl",
+    "pypi": "pycparser/2.22",
+    "sha256": "c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc"
+  },
+  {
+    "file": "wheels/shiboken6-6.8.3-cp39-abi3-win_amd64.whl",
+    "pypi": "shiboken6/6.8.3",
+    "sha256": "bca3a94513ce9242f7d4bbdca902072a1631888e0aa3a8711a52cc5dbe93588f"
+  },
+  {
+    "file": "wheels/sounddevice-0.5.3-py3-none-win_amd64.whl",
+    "pypi": "sounddevice/0.5.3",
+    "sha256": "f55ad20082efc2bdec06928e974fbcae07bc6c405409ae1334cefe7d377eb687"
+  },
+  {
+    "file": "wheels/vosk-0.3.45-py3-none-win_amd64.whl",
+    "pypi": "vosk/0.3.45",
+    "sha256": "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac"
+  },
+  {
+    "file": "wheels/webrtcvad_wheels-2.0.14-cp311-cp311-win_amd64.whl",
+    "pypi": "webrtcvad-wheels/2.0.14",
+    "sha256": "0d9ad6ef4ef7c89228469df52a4657886055a9f1ab036ede09400e2279ac5c70"
+  }
+]

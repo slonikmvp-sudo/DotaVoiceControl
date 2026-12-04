@@ -1,0 +1,322 @@
+from __future__ import annotations
+import copy
+import json
+import math
+import os
+import re
+import tempfile
+import time
+import unicodedata
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+VERSION = "1.1.1"
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local/share")) / "DotaVoiceControl"
+ATTRS = ("Сила", "Ловкость", "Интеллект", "Универсальный")
+KEYS = (
+    [""]
+    + list("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+    + [f"F{i}" for i in range(1, 25)]
+    + [
+        "SPACE",
+        "TAB",
+        "ENTER",
+        "ESC",
+        "BACKSPACE",
+        "INSERT",
+        "DELETE",
+        "HOME",
+        "END",
+        "PAGEUP",
+        "PAGEDOWN",
+        "LEFT",
+        "RIGHT",
+        "UP",
+        "DOWN",
+        "-",
+        "=",
+        "[",
+        "]",
+        ";",
+        "'",
+        ",",
+        ".",
+        "/",
+        "\\",
+        "`",
+    ]
+    + [f"NUM{i}" for i in range(10)]
+)
+DEFAULTS = dict(
+    mode="balanced",
+    language="ru",
+    microphone="",
+    confidence=80,
+    sensitivity=65,
+    noise=True,
+    repeat=True,
+    cooldown=850,
+    autostart=False,
+    listen=True,
+    emergency=False,
+)
+
+
+def normalize(value):
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().replace("ё", "е").split())
+
+
+def phrases(value):
+    return list(dict.fromkeys(s for v in value.split(",") if (s := normalize(v))))
+
+
+def safe_write(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent, delete=False) as out:
+            tmp = Path(out.name)
+            json.dump(value, out, ensure_ascii=False, indent=2, allow_nan=False)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+
+
+def default_state():
+    return dict(schema=1, preset_revision=1, hero="pudge", settings=DEFAULTS.copy(), profiles={}, common={})
+
+
+def library_dir():
+    pointer = DATA / "library/current"
+    if pointer.is_file():
+        version = pointer.read_text(encoding="utf8").strip()
+        if re.fullmatch(r"catalog-[a-zA-Z0-9_-]+", version):
+            candidate = pointer.parent / version
+            if (candidate / "catalog.json").is_file():
+                return candidate
+    return ROOT / "assets/catalog"
+
+
+@dataclass(frozen=True)
+class Action:
+    id: str
+    name: str
+    key: str
+    aliases: str
+    group: str
+    icon: str = ""
+    upgrades: tuple = ()
+    passive: bool = False
+    innate: bool = False
+
+
+def common_defaults():
+    for i, key in enumerate("ZXCVBN", 1):
+        yield Action(f"inventory_{i}", f"Слот {i}", key, "", "items")
+    for ident, name, key, words, group in [
+        ("neutral", "Нейтральный предмет", "M", "", "items"),
+        ("teleport", "Свиток телепортации", "T", "телепорт, teleport", "items"),
+        ("attack", "Атака", "A", "атака, attack", "other"),
+        ("stop", "Остановка", "S", "стой, stop", "other"),
+        ("select", "Выбрать героя", "F1", "герой, hero", "other"),
+        ("courier", "Выбрать курьера", "F2", "курьер, courier", "other"),
+        ("deliver", "Доставить предметы", "", "", "other"),
+        ("return", "Вернуть курьера", "", "", "other"),
+    ]:
+        yield Action(ident, name, key, words, group)
+
+
+class Library:
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        raw = json.loads((self.directory / "catalog.json").read_text(encoding="utf8"))
+        self.patch = raw["patch"]
+        self.heroes = {h["id"]: h for h in raw["heroes"]}
+        presets = json.loads((ROOT/"assets/default-commands.json").read_text(encoding="utf8"))
+        self.common = tuple(common_defaults())
+        self.base = {}
+        for ident, hero in self.heroes.items():
+            self.base[ident] = [Action(**{**a, "upgrades": tuple(a.get("upgrades", ()))}, aliases=presets.get(a["id"], "")) for a in hero["actions"]]
+
+    def actions(self, state, hero=None):
+        hero = hero or state["hero"]
+        local = state["profiles"].get(hero, {})
+        result = []
+        for base, overrides in [(self.base[hero], local), (self.common, state["common"])]:
+            for a in base:
+                override = overrides.get(a.id)
+                result.append(replace(a, **override) if override else a)
+            for ident, change in overrides.items():
+                if ident.startswith("user_"):
+                    result.append(Action(id=ident, **change))
+        return result
+
+    def validate(self, state, heroes=None):
+        if state.get("schema") != 1 or state.get("hero") not in self.heroes:
+            raise ValueError("Неизвестная версия профиля или герой")
+        settings = state["settings"]
+        if settings.get("mode","balanced") not in ("fast","balanced","precise"):
+            raise ValueError("Неизвестный режим распознавания")
+        if settings["language"] not in ("ru", "en") or not isinstance(settings["microphone"], str):
+            raise ValueError("Некорректные настройки аудио")
+        for k, lo, hi in [("confidence", 0, 100), ("sensitivity", 0, 100), ("cooldown", 100, 5000)]:
+            if type(settings[k]) is not int or not lo <= settings[k] <= hi:
+                raise ValueError("Некорректное значение " + k)
+        if any(
+            type(settings[k]) is not bool for k in ("noise", "repeat", "autostart", "listen", "emergency")
+        ):
+            raise ValueError("Некорректный переключатель")
+        for ident in heroes if heroes is not None else self.heroes:
+            for overrides in [state["profiles"].get(ident, {}), state["common"]]:
+                if not isinstance(overrides, dict):
+                    raise ValueError("Ожидается список назначений")
+                for key, row in overrides.items():
+                    custom = key.startswith("user_")
+                    allowed = {"name", "group", "key", "aliases"} if custom else {"key", "aliases"}
+                    if (
+                        not isinstance(row, dict)
+                        or row.keys() - allowed
+                        or not all(isinstance(v, str) for v in row.values())
+                    ):
+                        raise ValueError("Повреждённое назначение")
+                    if custom and (
+                        row.keys() != allowed
+                        or not row["name"].strip()
+                        or row["group"] != ("other" if overrides is state["common"] else "extra")
+                    ):
+                        raise ValueError("Некорректное пользовательское действие")
+                    if "key" in row and row["key"] not in KEYS:
+                        raise ValueError("Выберите одну поддерживаемую клавишу")
+            index_actions(self.actions(state, ident), self.heroes[ident]["name"])
+
+
+def index_actions(actions, hero=""):
+    index = {}
+    for action in actions:
+        for phrase in phrases(action.aliases):
+            if not re.fullmatch(r"[^\W_]+(?:[ '-][^\W_]+)*", phrase, flags=re.UNICODE):
+                raise ValueError(f"Проверьте текст команды «{phrase}»")
+            if phrase in index:
+                raise ValueError(f"{hero} · «{phrase}» уже назначена на «{index[phrase].name}»")
+            index[phrase] = action
+    return index
+
+
+class Store:
+    def __init__(self, library, path=None):
+        self.lib = library
+        self.path = Path(path or DATA / "settings.json")
+        self.state = default_state()
+        if self.path.exists():
+            saved = json.loads(self.path.read_text(encoding="utf8"))
+            saved["settings"] = {**DEFAULTS, **saved["settings"]}
+            if saved.get("preset_revision",0)<1:
+                # Preserve old assignments, including explicit empties. Remove only new
+                # default phrases that would shadow an existing user binding.
+                for hero in library.heroes:
+                    actions=library.actions(saved,hero)
+                    overrides=saved["profiles"].get(hero,{})
+                    taken={w for a in actions if a.group in ("items","other") or "aliases" in overrides.get(a.id,{}) for w in phrases(a.aliases)}
+                    for a in library.base[hero]:
+                        if "aliases" not in overrides.get(a.id,{}) and taken.intersection(phrases(a.aliases)):
+                            remaining=[w for w in phrases(a.aliases) if w not in taken]
+                            saved["profiles"].setdefault(hero,{}).setdefault(a.id,{})["aliases"]=", ".join(remaining)
+                saved["preset_revision"]=1
+            library.validate(saved)
+            self.state = saved
+
+    def commit(self, edit, all_heroes=False):
+        new = copy.deepcopy(self.state)
+        edit(new)
+        self.lib.validate(new, None if all_heroes else [new["hero"]])
+        safe_write(self.path, new)
+        self.state = new
+
+    def export_profile(self, path):
+        hero = self.state["hero"]
+        safe_write(
+            path,
+            dict(format="dvc-profile", version=1, hero=hero, actions=self.state["profiles"].get(hero, {})),
+        )
+
+    def import_profile(self, path):
+        obj = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if (
+            not isinstance(obj, dict)
+            or obj.get("format") != "dvc-profile"
+            or obj.get("version") != 1
+            or obj.get("hero") not in self.lib.heroes
+            or not isinstance(obj.get("actions"), dict)
+        ):
+            raise ValueError("Файл не является профилем Dota Voice Control")
+
+        def edit(state):
+            state["hero"] = obj["hero"]
+            state["profiles"][obj["hero"]] = obj["actions"]
+
+        self.commit(edit)
+
+
+@dataclass
+class Event:
+    text: str
+    confidence: float
+    action: str
+    key: str
+    status: str
+    ok: bool
+    test: bool
+    latency: int
+    clock: str
+
+
+class Dispatcher:
+    def __init__(self, send, foreground, clock=time.monotonic):
+        self.send = send
+        self.foreground = foreground
+        self.clock = clock
+        self.recent = {}
+
+    def evaluate(self, text, confidence, ended_at, index, settings, *, enabled, test):
+        now = self.clock()
+        phrase = normalize(text)
+        action = index.get(phrase)
+        ok = False
+        if not enabled:
+            reason = "Распознавание приостановлено"
+        elif not action:
+            reason = "Фраза вне словаря"
+        elif not math.isfinite(confidence) or confidence < settings["confidence"] / 100:
+            reason = "Низкая уверенность"
+        elif not action.key:
+            reason = "Клавиша не назначена"
+        elif (
+            settings["repeat"] and now - self.recent.get(action.id, -math.inf) < settings["cooldown"] / 1000
+        ):
+            reason = "Повтор команды"
+        elif not test and not self.foreground():
+            reason = "Окно Dota 2 не активно"
+        else:
+            try:
+                if not test:
+                    self.send(action.key)
+                self.recent[action.id] = now
+                reason, ok = ("Распознано в тесте" if test else "Клавиша отправлена"), True
+            except (OSError, ValueError) as exc:
+                reason = str(exc)
+        return Event(
+            text,
+            confidence,
+            action.name if action else "",
+            action.key if action else "",
+            reason,
+            ok,
+            test,
+            max(0, round((self.clock() - ended_at) * 1000)),
+            time.strftime("%H:%M:%S"),
+        )

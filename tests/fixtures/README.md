@@ -1,0 +1,1 @@
+Файлы ru.wav и ulta.wav содержат синтезированные eSpeak NG фразы «защита» и «ульта». en.wav содержит первые три секунды официального тестового WAV Vosk с добавленной тишиной для проверки конца фразы. Все файлы имеют формат моно PCM s16le 16 кГц. [Vosk test.wav](https://github.com/alphacep/vosk-api/blob/master/python/example/test.wav)
