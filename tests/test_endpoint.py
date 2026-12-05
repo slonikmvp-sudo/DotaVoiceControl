@@ -39,3 +39,19 @@ class SpeechGateTests(unittest.TestCase):
         self.assertFalse(self.feed([self.voice] * 900 + [self.silence] * 10))
         self.model.restart.assert_called_once()
         self.assertEqual(len(self.feed(([self.voice] * 5 + [self.silence] * 8) * 2)), 2)
+
+    def test_sensitivity_controls_admission_and_noise_changes_pcm(self):
+        for sensitivity, admitted in [(0, False), (50, True), (100, True)]:
+            segment = SpeechSegmenter(self.model, "balanced")
+            segment.vad = Mock()
+            segment.vad.is_speech.return_value = True
+            frame = (250).to_bytes(2, "little") * 320
+            segment.feed(frame, 0, sensitivity, False)
+            self.assertEqual(segment.levels[3], admitted)
+        for noise, expected in [(False, 200), (True, 50)]:
+            segment = SpeechSegmenter(self.model, "balanced")
+            segment.vad = Mock()
+            segment.vad.is_speech.return_value = False
+            segment.feed((200).to_bytes(2, "little") * 320, 0, 65, noise)
+            self.assertEqual(segment.levels[:2], (200, expected))
+            self.assertEqual(int.from_bytes(segment.history[0][0][:2], "little"), expected)
