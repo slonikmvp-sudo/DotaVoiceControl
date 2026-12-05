@@ -2,6 +2,7 @@ from __future__ import annotations
 from collections import deque
 from ctypes import wintypes
 from pathlib import Path
+import math
 import threading
 import time
 import uuid
@@ -43,6 +44,7 @@ TABS = [("main", "Основные"), ("extra", "Дополнительные"),
 class Signals(C.QObject):
     status = C.Signal(int, str)
     level = C.Signal(int, int)
+    diagnostics = C.Signal(int, object)
     dispatched = C.Signal(int, object)
     vocabulary = C.Signal(int, list)
     updated = C.Signal(str, str)
@@ -104,6 +106,7 @@ class Window(W.QMainWindow):
         self.timer_tick = (time.monotonic(), time.process_time())
         self.signals = Signals()
         self.signals.status.connect(self.audio_status)
+        self.signals.diagnostics.connect(self.show_diagnostics)
         self.signals.level.connect(self.audio_level)
         self.signals.dispatched.connect(self.display_event)
         self.gate = threading.Lock()
@@ -116,6 +119,7 @@ class Window(W.QMainWindow):
             self.signals.level.emit,
             self.recognized,
             self.signals.vocabulary.emit,
+            diagnostics=self.signals.diagnostics.emit,
             preload=self.settings["language"],
         )
         self.dispatch = Dispatcher(win.press, win.dota_active)
@@ -250,6 +254,8 @@ class Window(W.QMainWindow):
             self.dispatch.recent.clear()
             self.serial = self.capture.configure(self.settings if self.active else None, self.index)
             self.routing = (self.serial,self.active,self.page==5,self.index,self.settings)
+        if "diagnostics" in self.views:
+            self.views["diagnostics"].setText(self.mic_state)
         self.refresh_audio()
 
     def log(self, title, detail="", glyph="activity"):
@@ -259,17 +265,27 @@ class Window(W.QMainWindow):
     def set_option(self, key, value, refresh=True):
         if self.settings[key] == value:
             return True
+        changed_registry = False
         try:
             if key == "autostart":
                 win.set_autostart(value)
+                changed_registry = True
             self.store.commit(lambda s: s["settings"].update({key: value}))
         except (ValueError, OSError) as exc:
+            if changed_registry:
+                try:
+                    win.set_autostart(self.settings[key])
+                except OSError as rollback:
+                    self.error(f"{exc} · Восстановление автозапуска: {rollback}")
+                    return False
             self.error(str(exc))
             return False
         if self.routing:
             with self.gate:
                 self.routing=(*self.routing[:4],self.settings)
-        if refresh and key not in ("confidence", "cooldown", "repeat"):
+        if key in ("sensitivity", "noise"):
+            self.capture.controls = (self.settings["sensitivity"], self.settings["noise"])
+        elif refresh and key not in ("confidence", "cooldown", "repeat"):
             self.configure()
         return True
 
@@ -691,12 +707,13 @@ class Window(W.QMainWindow):
         s.setRange(0, 100)
         s.setValue(self.settings[key])
         s.valueChanged.connect(lambda v: value.setText(str(v) + "%"))
-        timer = C.QTimer(s)
-        timer.setSingleShot(True)
-        timer.setInterval(220)
-        timer.timeout.connect(lambda: self.set_option(key, s.value()))
-        s.valueChanged.connect(lambda _: timer.start())
-        s.sliderReleased.connect(lambda: self.set_option(key, s.value()))
+        s.setTracking(False)
+        def apply(v):
+            if not self.set_option(key, v):
+                with C.QSignalBlocker(s):
+                    s.setValue(self.settings[key])
+                value.setText(f"{s.value()}%")
+        s.valueChanged.connect(apply)
         l.addWidget(s)
 
     def check(self, l, text, key):
@@ -823,8 +840,19 @@ class Window(W.QMainWindow):
             ("key", "Клавиша"),
             ("delay", "Задержка после окончания фразы"),
             ("outcome", "Результат"),
+            ("timing", "До решения / последний ввод Windows"),
         ]:
             self.value_row(l, key, text)
+        wrap.addWidget(w)
+        w, l = panel()
+        l.addLayout(heading("Обработка сигнала", "audio-lines"))
+        self.views["diagnostics"] = label("Ожидание аудиокадров…", "muted")
+        self.views["diagnostics"].setWordWrap(True)
+        l.addWidget(self.views["diagnostics"])
+        self.slider(l, "Чувствительность", "sensitivity")
+        self.check(l, "Подавление шума", "noise")
+        self.slider(l, "Порог уверенности", "confidence")
+        self.check(l, "Защита от повторов", "repeat")
         wrap.addWidget(w)
         w, l = panel()
         l.addLayout(heading("Словарь профиля", "list-checks"))
@@ -848,6 +876,7 @@ class Window(W.QMainWindow):
         lang.addItem("Русский · Vosk small RU", "ru")
         lang.addItem("English · Vosk small EN", "en")
         lang.setCurrentIndex(lang.findData(self.settings["language"]))
+        lang.setAccessibleName("Язык словаря")
         lang.currentIndexChanged.connect(lambda i: self.set_option("language", lang.itemData(i)))
         l.addWidget(label("Язык словаря", "muted"))
         l.addWidget(lang)
@@ -855,6 +884,7 @@ class Window(W.QMainWindow):
         for title,value in [("Быстрый","fast"),("Сбалансированный","balanced"),("Точный","precise")]:
             modes.addItem(title,value)
         modes.setCurrentIndex(modes.findData(self.settings["mode"]))
+        modes.setAccessibleName("Режим распознавания")
         modes.currentIndexChanged.connect(lambda i:self.set_option("mode",modes.itemData(i)))
         l.addWidget(label("Режим распознавания","muted"))
         l.addWidget(modes)
@@ -862,6 +892,7 @@ class Window(W.QMainWindow):
         row.addWidget(label("Интервал защиты от повторов", "muted"))
         row.addStretch()
         spin = W.QSpinBox()
+        spin.setAccessibleName("Интервал защиты от повторов")
         spin.setRange(100, 5000)
         spin.setSuffix(" мс")
         spin.setValue(self.settings["cooldown"])
@@ -965,7 +996,27 @@ class Window(W.QMainWindow):
         if text != self.mic_state:
             self.log("Состояние микрофона", text, "mic")
         self.mic_state = text
+        if text != "Слушает" and "diagnostics" in self.views:
+            self.views["diagnostics"].setText(text)
         self.refresh_audio()
+
+    def show_diagnostics(self, serial, snapshot):
+        if serial != self.serial or "diagnostics" not in self.views:
+            return
+        (raw, processed, threshold, voiced, sensitivity, noise, mode, language, device, rate,
+         short_segments, long_segments) = snapshot
+        def db(value):
+            return f"{20 * math.log10(value / 32768):.1f}" if value else "−∞"
+        settings = self.routing[4]
+        repeat = f"{settings['cooldown']} мс" if settings["repeat"] else "выкл"
+        self.views["diagnostics"].setText(
+            f"{device} · {rate} Гц → 16000 Гц · {language} · {mode}\n"
+            f"Вход {db(raw)} / после фильтра {db(processed)} / порог {db(threshold)} дБFS\n"
+            f"Речевой кадр: {'да' if voiced else 'нет'} · чувствительность {sensitivity}% · "
+            f"шумоподавление {'вкл' if noise else 'выкл'}\n"
+            f"Мин. уверенность {settings['confidence']}% · защита от повторов: {repeat}\n"
+            f"Отброшено сегментов: коротких {short_segments}, длинных {long_segments}"
+        )
 
     def audio_level(self, serial, value):
         if serial == self.serial:
@@ -1038,6 +1089,8 @@ class Window(W.QMainWindow):
             heard=ev.text if ev else "—",
             sent=(self.last_sent.action + " · " + self.last_sent.key) if self.last_sent else "—",
             delay=f"{ev.latency} мс" if ev else "—",
+            timing=(f"{ev.recognition_ms} мс" if ev else "—") + " / " + (
+                f"{self.last_sent.input_ms:.2f} мс" if self.last_sent and self.last_sent.input_ms is not None else "не отправлялся"),
             conf=f"{ev.confidence:.0%}" if ev else "—",
             ability=ev.action or "—" if ev else "—",
             key=ev.key or "—" if ev else "—",

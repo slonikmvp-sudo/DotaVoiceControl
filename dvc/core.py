@@ -10,7 +10,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local/share")) / "DotaVoiceControl"
 ATTRS = ("Сила", "Ловкость", "Интеллект", "Универсальный")
@@ -273,6 +273,8 @@ class Event:
     test: bool
     latency: int
     clock: str
+    recognition_ms: int
+    input_ms: float | None
 
 
 class Dispatcher:
@@ -286,6 +288,7 @@ class Dispatcher:
         now = self.clock()
         phrase = normalize(text)
         action = index.get(phrase)
+        input_ms = None
         ok = False
         if not enabled:
             reason = "Распознавание приостановлено"
@@ -304,7 +307,9 @@ class Dispatcher:
         else:
             try:
                 if not test:
+                    started = self.clock()
                     self.send(action.key)
+                    input_ms = (self.clock() - started) * 1000
                 self.recent[action.id] = now
                 reason, ok = ("Распознано в тесте" if test else "Клавиша отправлена"), True
             except (OSError, ValueError) as exc:
@@ -319,4 +324,6 @@ class Dispatcher:
             test,
             max(0, round((self.clock() - ended_at) * 1000)),
             time.strftime("%H:%M:%S"),
+            max(0, round((now - ended_at) * 1000)),
+            input_ms,
         )

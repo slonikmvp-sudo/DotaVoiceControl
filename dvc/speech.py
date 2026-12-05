@@ -172,7 +172,9 @@ def report(result, origin, emit):
 
 
 class Capture:
-    def __init__(self, status, level, result, vocabulary, preload=None):
+    def __init__(self, status, level, result, vocabulary, preload=None, diagnostics=None):
+        self.diagnostics = diagnostics
+        self.controls = (65, True)
         self.preload = preload
         self.status, self.level, self.result, self.vocabulary = status, level, result, vocabulary
         self.condition = threading.Condition()
@@ -185,6 +187,8 @@ class Capture:
     def configure(self, options=None, phrases=()):
         with self.condition:
             self.serial += 1
+            if options is not None:
+                self.controls = (options["sensitivity"], options["noise"])
             self.request = (dict(options), tuple(phrases)) if options is not None else None
             self.condition.notify_all()
             return self.serial
@@ -283,7 +287,6 @@ class Capture:
             segment = SpeechSegmenter(model,settings.get("mode","balanced"))
             pending = bytearray()
             resampler = None
-            noise_floor = 65.0
             last_level = 0.0
             while serial == self.serial and not self.done:
                 try:
@@ -292,24 +295,23 @@ class Capture:
                     raise RuntimeError("Нет данных с устройства")
                 if lost.is_set() or not stream.active:
                     raise RuntimeError("Прерван поток аудио")
-                rms = audioop.rms(pcm, 2)
-                if time.monotonic() - last_level >= 0.09:
-                    db = 20 * math.log10(max(1, rms) / 32768)
-                    self.level(serial, max(0, min(100, round((db + 62) * 100 / 56))))
-                    last_level = time.monotonic()
-                threshold = 25 + (100 - settings["sensitivity"]) * 2.5
-                if settings["noise"]:
-                    if rms < noise_floor * 2.5:
-                        noise_floor = 0.975 * noise_floor + 0.025 * rms
-                    threshold = max(threshold, min(650, noise_floor * 1.65))
-                if rms < threshold:
-                    pcm = audioop.mul(pcm, 2, 0.12 if settings["noise"] else 0.55)
                 if rate != 16000:
                     pcm, resampler = audioop.ratecv(pcm, 2, 1, rate, 16000, resampler)
                 cursor = start-len(pending)/32000
                 pending.extend(pcm)
                 while len(pending)>=640:
-                    result = segment.feed(bytes(pending[:640]),cursor)
+                    sensitivity, noise = self.controls
+                    result = segment.feed(bytes(pending[:640]), cursor, sensitivity, noise)
+                    if time.monotonic() - last_level >= .09:
+                        rms, processed, threshold, voiced = segment.levels
+                        db = 20 * math.log10(max(1, rms) / 32768)
+                        self.level(serial, max(0, min(100, round((db + 62) * 100 / 56))))
+                        if self.diagnostics:
+                            self.diagnostics(serial, (rms, processed, threshold, voiced, sensitivity,
+                                                      noise, settings["mode"], model.language,
+                                                      info.get("name", name), rate,
+                                                      segment.short_segments, segment.long_segments))
+                        last_level = time.monotonic()
                     del pending[:640]
                     cursor += .02
                     if result and serial == self.serial:

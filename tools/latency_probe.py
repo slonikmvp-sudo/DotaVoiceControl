@@ -12,7 +12,7 @@ def fixture(name):
         return f.readframes(f.getnframes())
 def endpoint(pcm):
     return max((i+320 for i in range(0,len(pcm),320) if audioop.rms(pcm[i:i+320],2)>180),default=0)/32000
-def run(mode):
+def run(mode, sensitivity=65, noise=True):
     rng=random.Random(47)
     ru=fixture('ru')
     noisy=audioop.add(ru,array('h',(rng.randint(-350,350) for _ in range(len(ru)//2))).tobytes(),2)
@@ -35,7 +35,7 @@ def run(mode):
         for i in range(0,len(data)+32000,step):
             chunk=(data[i:i+step]+bytes(step))[:step]
             time.sleep(max(0,start+(i+step)/32000-time.monotonic()))
-            res=model.accept(chunk) if mode=='baseline' else segment.feed(chunk,start+i/32000)
+            res=model.accept(chunk) if mode=='baseline' else segment.feed(chunk, start+i/32000, sensitivity, noise)
             if res and res.get('text'):
                 now=time.monotonic()
                 events.append([res['text'],round((now-start)*1000),round(min(w['conf'] for w in res['result']),2)])
@@ -45,5 +45,8 @@ def run(mode):
         model.close()
     return results
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['baseline','fast','balanced','precise']);args=parser.parse_args()
-    print(json.dumps(run(args.mode),ensure_ascii=False,indent=2))
+    parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['baseline','fast','balanced','precise'])
+    parser.add_argument('--sensitivity', type=int, choices=range(101), default=65, metavar="0..100")
+    parser.add_argument('--noise', action=argparse.BooleanOptionalAction, default=True)
+    args=parser.parse_args()
+    print(json.dumps(run(args.mode, args.sensitivity, args.noise),ensure_ascii=False,indent=2))

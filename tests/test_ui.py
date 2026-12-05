@@ -64,3 +64,57 @@ class DesktopFlow(unittest.TestCase):
         self.assertEqual([i.text() for i in shown], ["Kez"])
         picker.findChild(W.QLineEdit).returnPressed.emit()
         self.assertEqual(picker.selected, "kez")
+
+    def test_live_sliders_and_switches(self):
+        win = self.win
+        win.navigate(4)
+        generation = win.serial
+        sliders = {s.accessibleName(): s for s in win.findChildren(W.QSlider) if not s.isHidden()}
+        for key, title in (("sensitivity", "Чувствительность"), ("confidence", "Порог уверенности")):
+            for value in (0, 50, 100):
+                sliders[title].setValue(value)
+                self.assertEqual(win.routing[4][key], value)
+                self.assertEqual(Store(win.store.lib, win.store.path).state["settings"][key], value)
+                self.assertEqual(win.serial, generation)
+                if key == "sensitivity":
+                    self.assertEqual(win.capture.controls[0], value)
+        for key, title in (("noise", "Подавление шума"), ("repeat", "Защита от повторов")):
+            control = next(c for c in win.findChildren(W.QCheckBox) if not c.isHidden() and c.accessibleName() == title)
+            for value in (False, True):
+                control.setChecked(value)
+                self.assertEqual(win.routing[4][key], value)
+                self.assertEqual(win.serial, generation)
+                if key == "noise":
+                    self.assertEqual(win.capture.controls[1], value)
+
+    def test_recognizer_selection_routing_and_autostart(self):
+        win = self.win
+        with patch("dvc.window.list_devices", return_value=["Test input"]):
+            win.navigate(4)
+        combos = {c.accessibleName(): c for c in win.findChildren(W.QComboBox)}
+        for key, label, values in [
+            ("language", "Язык словаря", ["en", "ru"]),
+            ("mode", "Режим распознавания", ["fast", "precise", "balanced"]),
+            ("microphone", "Микрофон", ["Test input", ""]),
+        ]:
+            for value in values:
+                combos[label].setCurrentIndex(combos[label].findData(value))
+                self.assertEqual(win.capture.request[0][key], value)
+                self.assertEqual(Store(win.store.lib, win.store.path).state["settings"][key], value)
+        spin = win.findChild(W.QSpinBox)
+        for interval in (100, 2550, 5000):
+            spin.setValue(interval)
+            self.assertEqual(win.routing[4]["cooldown"], interval)
+        box = next(c for c in win.findChildren(W.QCheckBox) if "Windows" in c.accessibleName())
+        with patch("dvc.window.win.set_autostart") as registry:
+            for enabled in (True, False):
+                box.setChecked(enabled)
+                registry.assert_called_with(enabled)
+                self.assertEqual(Store(win.store.lib, win.store.path).state["settings"]["autostart"], enabled)
+
+    def test_autostart_save_failure_restores_registry(self):
+        with patch("dvc.window.win.set_autostart") as registry, patch.object(
+            self.win.store, "commit", side_effect=OSError("disk full")
+        ), patch.object(self.win, "error"):
+            self.assertFalse(self.win.set_option("autostart", True))
+            self.assertEqual([call.args for call in registry.call_args_list], [(True,), (False,)])

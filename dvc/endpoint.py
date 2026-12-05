@@ -18,14 +18,27 @@ class SpeechSegmenter:
         self.origin = None
         self.floor = 50.0
         self.overlong = False
+        self.short_segments = 0
+        self.long_segments = 0
         self.prefix_wait = False
 
-    def feed(self, frame, start):
+    def feed(self, frame, start, sensitivity=65, noise=True):
         rms = audioop.rms(frame, 2)
         speech = self.vad.is_speech(frame, 16000)
         if not speech:
             self.floor = .94 * self.floor + .06 * min(rms, 900)
-        voiced = speech and rms > max(45, self.floor * 1.65)
+        # Map the slider to a microphone admission level, in dBFS, without gain.
+        threshold = 32768 * 10 ** ((-30 - sensitivity * .32) / 20)
+        if noise:
+            threshold = max(threshold, min(650, self.floor * 1.65))
+        if self.origin is not None:
+            threshold *= .70  # Hysteresis keeps quieter syllables in the current command.
+        voiced = speech and rms > threshold
+        processed = rms
+        if noise and not speech and (self.origin is None or self.quiet >= 2):
+            frame = audioop.mul(frame, 2, .25)
+            processed = audioop.rms(frame, 2)
+        self.levels = (rms, processed, threshold, voiced)
         self.quiet = 0 if voiced else self.quiet + 1
 
         if self.overlong:
@@ -51,6 +64,7 @@ class SpeechSegmenter:
             self.pending.clear()
 
         if start - self.origin >= 8:
+            self.long_segments += 1
             self.overlong = self.quiet < self.tail
             if self.voiced >= self.minimum:
                 self.model.restart()
@@ -68,6 +82,8 @@ class SpeechSegmenter:
             data["origin"] = self.origin
             self.reset()
             return data
+        else:
+            self.short_segments += 1
         self.reset()
 
     def reset(self):

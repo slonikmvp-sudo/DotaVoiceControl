@@ -156,3 +156,20 @@ class DispatchTests(unittest.TestCase):
         self.assertFalse(self.hear().ok)
         self.dispatch.send = self.sent.append
         self.assertTrue(self.hear().ok)
+
+    def test_confidence_and_repeat_boundaries(self):
+        for threshold in (0, 50, 100):
+            self.settings.update(confidence=threshold, repeat=False)
+            self.assertTrue(self.hear(confidence=threshold / 100).ok)
+            if threshold:
+                self.assertFalse(self.hear(confidence=(threshold - 1) / 100).ok)
+        self.settings.update(confidence=80, repeat=True)
+        for interval in (100, 2550, 5000):
+            self.settings["cooldown"] = interval
+            self.dispatch.recent.clear()
+            self.assertTrue(self.hear().ok)
+            self.now += (interval - 2) / 1000
+            self.assertFalse(self.hear().ok)
+            self.assertTrue(self.hear("гниль").ok)
+            self.now += .004
+            self.assertTrue(self.hear().ok)
