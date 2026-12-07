@@ -7,10 +7,10 @@ RequestExecutionLevel user
 SetCompressor zlib
 Icon "${PROJECT}/assets/ui/app.ico"
 UninstallIcon "${PROJECT}/assets/ui/app.ico"
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.2.1.0"
 VIAddVersionKey "ProductName" "Dota Voice Control"
 VIAddVersionKey "FileDescription" "Установка Dota Voice Control"
-VIAddVersionKey "FileVersion" "1.2.0"
+VIAddVersionKey "FileVersion" "1.2.1"
 VIAddVersionKey "LegalCopyright" "Dota Voice Control contributors"
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
@@ -44,7 +44,7 @@ Section
  CreateShortcut "$SMPROGRAMS\Dota Voice Control.lnk" "$INSTDIR\DotaVoiceControl.exe"
  CreateShortcut "$DESKTOP\Dota Voice Control.lnk" "$INSTDIR\DotaVoiceControl.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DotaVoiceControl" "DisplayName" "Dota Voice Control"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DotaVoiceControl" "DisplayVersion" "1.2.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DotaVoiceControl" "DisplayVersion" "1.2.1"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DotaVoiceControl" "DisplayIcon" "$INSTDIR\DotaVoiceControl.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DotaVoiceControl" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

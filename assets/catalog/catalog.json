@@ -142,7 +142,7 @@
     {
      "id": "alchemist_unstable_concoction_throw",
      "name": "Unstable Concoction Throw",
-     "key": "",
+     "key": "W",
      "group": "extra",
      "upgrades": [],
      "icon": "abilities/alchemist_unstable_concoction_throw.png",
@@ -218,7 +218,7 @@
     {
      "id": "ancient_apparition_ice_blast_release",
      "name": "Release",
-     "key": "",
+     "key": "R",
      "group": "extra",
      "upgrades": [],
      "icon": "abilities/ancient_apparition_ice_blast_release.png",
@@ -478,7 +478,7 @@
     {
      "id": "bane_nightmare_end",
      "name": "Nightmare End",
-     "key": "",
+     "key": "E",
      "group": "extra",
      "upgrades": [],
      "icon": "abilities/bane_nightmare_end.png",
@@ -821,7 +821,8 @@
      ],
      "icon": "abilities/brewmaster_liquid_courage.png",
      "passive": true,
-     "innate": true
+     "innate": true,
+     "active_upgrade": "shard"
     },
     {
      "id": "brewmaster_primal_split",
@@ -875,7 +876,8 @@
      ],
      "icon": "abilities/bristleback_bristleback.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "scepter"
     },
     {
      "id": "bristleback_hairball",
@@ -2956,7 +2958,8 @@
      ],
      "icon": "abilities/huskar_berserkers_blood.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     },
     {
      "id": "huskar_blood_magic",
@@ -4058,10 +4061,13 @@
      "name": "Spirit Link",
      "key": "W",
      "group": "main",
-     "upgrades": [],
+     "upgrades": [
+      "scepter"
+     ],
      "icon": "abilities/lone_druid_spirit_link.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "scepter"
     },
     {
      "id": "lone_druid_savage_roar",
@@ -4581,7 +4587,8 @@
      ],
      "icon": "abilities/meepo_divided_we_stand.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     },
     {
      "id": "meepo_fling_release",
@@ -5205,11 +5212,13 @@
      "key": "",
      "group": "extra",
      "upgrades": [
-      "scepter"
+      "scepter",
+      "shard"
      ],
      "icon": "abilities/night_stalker_hunter_in_the_night.png",
      "passive": true,
-     "innate": true
+     "innate": true,
+     "active_upgrade": "shard"
     },
     {
      "id": "night_stalker_darkness",
@@ -5831,7 +5840,8 @@
      ],
      "icon": "abilities/phantom_lancer_juxtapose.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     }
    ]
   },
@@ -7432,7 +7442,8 @@
      ],
      "icon": "abilities/spectre_dispersion.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     },
     {
      "id": "spectre_reality",
@@ -7584,7 +7595,8 @@
      ],
      "icon": "abilities/storm_spirit_overload.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     },
     {
      "id": "storm_spirit_ball_lightning",
@@ -7720,7 +7732,8 @@
      ],
      "icon": "abilities/techies_mutually_assured_destruction.png",
      "passive": true,
-     "innate": true
+     "innate": true,
+     "active_upgrade": "shard"
     },
     {
      "id": "techies_minefield_sign",
@@ -8048,7 +8061,8 @@
      ],
      "icon": "abilities/shredder_reactive_armor.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "scepter"
     },
     {
      "id": "shredder_flamethrower",
@@ -8954,7 +8968,8 @@
      ],
      "icon": "abilities/visage_gravekeepers_cloak.png",
      "passive": true,
-     "innate": false
+     "innate": false,
+     "active_upgrade": "shard"
     },
     {
      "id": "visage_stone_form_self_cast",
@@ -9578,5 +9593,6 @@
     }
    ]
   }
- ]
+ ],
+ "reviewed_mechanics": true
 }

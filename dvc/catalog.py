@@ -17,6 +17,51 @@ CDN = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/"
 ODOTA = "https://raw.githubusercontent.com/odota/dotaconstants/master/build/"
 SLOTS = ("Q", "W", "E", "D", "F", "R")
 
+# Confirmed by Valve's English hero descriptions for 7.42a. Descriptions of a
+# passive upgrade alone are not evidence that the player can press a key.
+ACTIVE_UPGRADES = {
+    "brewmaster_liquid_courage": ("shard", "can be activated"),
+    "bristleback_bristleback": ("scepter", "adds active ability"),
+    "huskar_berserkers_blood": ("shard", "can activate"),
+    "lone_druid_spirit_link": ("scepter", "connects to the target allied hero"),
+    "meepo_divided_we_stand": ("shard", "can be cast"),
+    "night_stalker_hunter_in_the_night": ("shard", "may be cast"),
+    "phantom_lancer_juxtapose": ("shard", "adds an active ability"),
+    "spectre_dispersion": ("shard", "can be activated"),
+    "storm_spirit_overload": ("shard", "can be activated"),
+    "techies_mutually_assured_destruction": ("shard", "becomes an active ability"),
+    "shredder_reactive_armor": ("scepter", "can now be activated"),
+    "visage_gravekeepers_cloak": ("shard", "gains an active component"),
+}
+
+# The base ability's notes explicitly identify the replacement in this slot.
+REPLACEMENTS = {
+    "alchemist_unstable_concoction_throw": ("alchemist_unstable_concoction", "replaced by unstable concoction throw"),
+    "ancient_apparition_ice_blast_release": ("ancient_apparition_ice_blast", "replaced by release"),
+    "bane_nightmare_end": ("bane_nightmare", "replaced with nightmare end"),
+}
+
+
+def review_actions(actions, patch, details=None):
+    by_id = {a["id"]: a for a in actions}
+    for name, (upgrade, evidence) in ACTIVE_UPGRADES.items():
+        action = by_id.get(name)
+        if not action or not action["passive"]:
+            continue
+        verified = (evidence in details.get(name, {}).get(upgrade + "_loc", "").lower()
+                    if details is not None else patch == "7.42a")
+        if verified:
+            action["active_upgrade"] = upgrade
+            if upgrade not in action["upgrades"]:
+                action["upgrades"].append(upgrade)
+    for name, (parent, evidence) in REPLACEMENTS.items():
+        if name not in by_id or parent not in by_id or by_id[name]["key"]:
+            continue
+        verified = (any(evidence in note.lower() for note in details.get(parent, {}).get("notes_loc", []))
+                    if details is not None else patch == "7.42a")
+        if verified:
+            by_id[name]["key"] = by_id[parent]["key"]
+
 
 def get(url):
     for attempt in range(4):
@@ -134,6 +179,7 @@ def build(destination: Path, progress=lambda msg: None):
                     innate=innate,
                 )
             )
+        review_actions(actions, patch, detailed)
         if not actions:
             raise ValueError("Нет способностей " + key)
         return dict(
@@ -153,7 +199,7 @@ def build(destination: Path, progress=lambda msg: None):
             heroes.append(hero)
             progress(f"{len(heroes)}/{len(rows)} · {hero['name']}")
     heroes.sort(key=lambda h: h["name"].casefold())
-    result = dict(schema=1, patch=patch, date=date.today().isoformat(), heroes=heroes)
+    result = dict(schema=1, reviewed_mechanics=True, patch=patch, date=date.today().isoformat(), heroes=heroes)
     (destination / "catalog.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1), encoding="utf8"
     )

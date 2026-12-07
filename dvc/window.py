@@ -144,6 +144,8 @@ class Window(W.QMainWindow):
         self.hotkeys = Hotkeys(self)
         W.QApplication.instance().installNativeEventFilter(self.hotkeys)
         self.log("Профиль загружен", self.hero["name"], "swords")
+        if self.store.recovery:
+            self.log("Восстановление настроек", self.store.recovery)
         if win.IS_WIN and len(self.hotkeys.registered) != 2:
             self.log("Горячая клавиша занята", "Проверьте сочетания в настройках", "circle-x")
         self.render()
@@ -498,7 +500,9 @@ class Window(W.QMainWindow):
             name.setToolTip(a.name)
             ident.addWidget(name)
             subtype = (
-                "Врождённая"
+                "Активируется: " + a.active_upgrade.title()
+                if a.active_upgrade
+                else "Врождённая"
                 if a.innate
                 else "Пассивная"
                 if a.passive
@@ -708,6 +712,7 @@ class Window(W.QMainWindow):
         s.setValue(self.settings[key])
         s.valueChanged.connect(lambda v: value.setText(str(v) + "%"))
         s.setTracking(False)
+        s.sliderMoved.connect(lambda position: value.setText(f"{position}%"))
         def apply(v):
             if not self.set_option(key, v):
                 with C.QSignalBlocker(s):
@@ -840,7 +845,7 @@ class Window(W.QMainWindow):
             ("key", "Клавиша"),
             ("delay", "Задержка после окончания фразы"),
             ("outcome", "Результат"),
-            ("timing", "До решения / последний ввод Windows"),
+            ("timing", "До решения / ввод этой команды"),
         ]:
             self.value_row(l, key, text)
         wrap.addWidget(w)
@@ -971,8 +976,8 @@ class Window(W.QMainWindow):
     def update_finished(self, folder, error):
         self.update_busy = False
         if folder:
-            lib = Library(folder)
             try:
+                lib = Library(folder)
                 lib.validate(self.store.state)
                 activate_library(DATA / "library", Path(folder))
             except (OSError, KeyError, ValueError, TypeError) as exc:
@@ -982,6 +987,11 @@ class Window(W.QMainWindow):
                 self.reindex()
                 self.configure()
         self.update_text = "Ошибка обновления · " + error if error else "Каталог обновлён"
+        if folder and not error:
+            missing = sum(not a.aliases and (not a.passive or bool(a.active_upgrade))
+                          for actions in lib.base.values() for a in actions)
+            if missing:
+                self.update_text += f" · без стандартных фраз: {missing}. Их можно задать в редакторе."
         self.log(self.update_text, "Каталог героев", "refresh-cw")
         self.render()
 
@@ -1090,7 +1100,7 @@ class Window(W.QMainWindow):
             sent=(self.last_sent.action + " · " + self.last_sent.key) if self.last_sent else "—",
             delay=f"{ev.latency} мс" if ev else "—",
             timing=(f"{ev.recognition_ms} мс" if ev else "—") + " / " + (
-                f"{self.last_sent.input_ms:.2f} мс" if self.last_sent and self.last_sent.input_ms is not None else "не отправлялся"),
+                f"{ev.input_ms:.2f} мс" if ev and ev.input_ms is not None else "не отправлялся"),
             conf=f"{ev.confidence:.0%}" if ev else "—",
             ability=ev.action or "—" if ev else "—",
             key=ev.key or "—" if ev else "—",

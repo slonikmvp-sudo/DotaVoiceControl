@@ -26,3 +26,5 @@ delivery/
 !tests/fixtures/*.wav
 Thumbs.db
 .DS_Store
+settings.json.bak
+settings.json.damaged-*

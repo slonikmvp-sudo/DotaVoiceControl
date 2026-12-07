@@ -107,6 +107,49 @@ class Profiles(unittest.TestCase):
         self.store.commit(lambda s: s["profiles"].update(axe={"axe_berserkers_call": {"aliases": "хук"}}))
         self.lib.validate(self.store.state)
 
+    def test_restore_preserves_damaged_settings_and_valid_backup(self):
+        self.store.commit(lambda s: s["common"].update(stop={"aliases": "замри"}), True)
+        self.store.commit(lambda s: s.update(hero="axe"))
+        path = self.store.path
+        backup = self.store.backup.read_bytes()
+        path.write_bytes(b"{broken")
+        restored = Store(self.lib, path)
+        self.assertTrue(restored.recovery)
+        self.assertEqual(restored.state["common"]["stop"]["aliases"], "замри")
+        self.assertEqual(restored.backup.read_bytes(), backup)
+        self.assertEqual(next(path.parent.glob("settings.json.damaged-*")).read_bytes(), b"{broken")
+        self.assertEqual(Store(self.lib, path).state, restored.state)
+
+    def test_both_invalid_preserves_files(self):
+        self.store.path.write_text("null")
+        self.store.backup.write_text("broken")
+        with self.assertRaises(ValueError):
+            Store(self.lib, self.store.path)
+        self.assertEqual(self.store.path.read_text(), "null")
+        self.assertEqual(self.store.backup.read_text(), "broken")
+
+    def test_new_catalog_id_and_overrides(self):
+        raw = json.loads((self.lib.directory / "catalog.json").read_text())
+        hero = next(h for h in raw["heroes"] if h["id"] == "pudge")
+        hero["actions"].append(dict(hero["actions"][0], id="pudge_new_action"))
+        path = self.store.path.parent / "catalog.json"
+        path.write_text(json.dumps(raw))
+        updated = Library(path.parent)
+        state = default_state()
+        updated.validate(state)
+        self.assertEqual(next(a for a in updated.actions(state) if a.id == "pudge_new_action").aliases, "")
+        state["profiles"]["pudge"] = {"pudge_new_action": {"aliases": "вперёд", "key": "F5"}}
+        self.assertEqual(index_actions(updated.actions(state))["вперед"].key, "F5")
+
+    def test_confirmed_mechanics(self):
+        active = [a for actions in self.lib.base.values() for a in actions if a.active_upgrade]
+        self.assertEqual(len(active), 12)
+        self.assertTrue(all(a.aliases and a.active_upgrade in a.upgrades for a in active))
+        for hero, name, key in [("alchemist", "alchemist_unstable_concoction_throw", "W"),
+                                ("ancient_apparition", "ancient_apparition_ice_blast_release", "R"),
+                                ("bane", "bane_nightmare_end", "E")]:
+            self.assertEqual(next(a for a in self.lib.base[hero] if a.id == name).key, key)
+
 
 class DispatchTests(unittest.TestCase):
     def setUp(self):
@@ -173,3 +216,19 @@ class DispatchTests(unittest.TestCase):
             self.assertTrue(self.hear("гниль").ok)
             self.now += .004
             self.assertTrue(self.hear().ok)
+
+    def test_stale_and_invalid_time_never_send_or_start_cooldown(self):
+        for end in (self.now - 1.251, self.now + .1, float("nan")):
+            event = self.dispatch.evaluate("хук", 1, end, self.index, self.settings, enabled=True, test=False)
+            self.assertFalse(event.ok)
+            self.assertEqual(event.status, "Устаревший результат")
+        self.assertEqual(self.sent, [])
+        self.assertTrue(self.hear().ok)
+
+    def test_age_checked_again_after_focus_lookup(self):
+        def foreground():
+            self.now += 2
+            return True
+        self.dispatch.foreground = foreground
+        self.assertFalse(self.hear().ok)
+        self.assertEqual(self.sent, [])
