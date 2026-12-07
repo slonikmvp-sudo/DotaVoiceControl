@@ -9,8 +9,9 @@ import time
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
+from .catalog import review_actions
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local/share")) / "DotaVoiceControl"
 ATTRS = ("Сила", "Ловкость", "Интеллект", "Универсальный")
@@ -113,6 +114,7 @@ class Action:
     upgrades: tuple = ()
     passive: bool = False
     innate: bool = False
+    active_upgrade: str = ""
 
 
 def common_defaults():
@@ -141,7 +143,9 @@ class Library:
         self.common = tuple(common_defaults())
         self.base = {}
         for ident, hero in self.heroes.items():
-            self.base[ident] = [Action(**{**a, "upgrades": tuple(a.get("upgrades", ()))}, aliases=presets.get(a["id"], "")) for a in hero["actions"]]
+            if not raw.get("reviewed_mechanics"):
+                review_actions(hero["actions"], self.patch)
+            self.base[ident] = [Action(**{**a, "upgrades": tuple(a.get("upgrades", ()))}, aliases=presets.get(a["id"], "") if not a["passive"] or a.get("active_upgrade") else "") for a in hero["actions"]]
 
     def actions(self, state, hero=None):
         hero = hero or state["hero"]
@@ -212,29 +216,64 @@ class Store:
         self.lib = library
         self.path = Path(path or DATA / "settings.json")
         self.state = default_state()
-        if self.path.exists():
-            saved = json.loads(self.path.read_text(encoding="utf8"))
-            saved["settings"] = {**DEFAULTS, **saved["settings"]}
-            if saved.get("preset_revision",0)<1:
-                # Preserve old assignments, including explicit empties. Remove only new
-                # default phrases that would shadow an existing user binding.
-                for hero in library.heroes:
-                    actions=library.actions(saved,hero)
-                    overrides=saved["profiles"].get(hero,{})
-                    taken={w for a in actions if a.group in ("items","other") or "aliases" in overrides.get(a.id,{}) for w in phrases(a.aliases)}
-                    for a in library.base[hero]:
-                        if "aliases" not in overrides.get(a.id,{}) and taken.intersection(phrases(a.aliases)):
-                            remaining=[w for w in phrases(a.aliases) if w not in taken]
-                            saved["profiles"].setdefault(hero,{}).setdefault(a.id,{})["aliases"]=", ".join(remaining)
-                saved["preset_revision"]=1
-            library.validate(saved)
-            self.state = saved
+        self.backup = self.path.with_suffix(self.path.suffix + ".bak")
+        self.recovery = ""
+        if not self.path.exists() and not self.backup.exists():
+            return
+        try:
+            self.state = self._load(self.path)
+        except (FileNotFoundError, ValueError, TypeError, KeyError, AttributeError):
+            # Validate the backup before touching the original.
+            try:
+                self.state = self._load(self.backup)
+            except (FileNotFoundError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                raise ValueError(f"Для восстановления нужна исправная копия {self.path.name}. "
+                                 f"Исходные файлы сохранены в {self.path.parent}") from exc
+            if self.path.exists():
+                with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=self.path.name + ".damaged-",
+                                                 delete=False) as out:
+                    out.write(self.path.read_bytes())
+                    out.flush()
+                    os.fsync(out.fileno())
+            safe_write(self.path, self.state)
+            self.recovery = f"Загружена резервная копия {self.backup.name}"
+        else:
+            if not self.backup.exists():
+                safe_write(self.backup, self.state)
+
+    def _load(self, path):
+        library = self.lib
+        saved = json.loads(path.read_text(encoding="utf8"))
+        if isinstance(saved, dict) and isinstance(saved.get("schema"), int) and saved["schema"] > 1:
+            raise RuntimeError("Настройки созданы более новой версией приложения")
+        saved["settings"] = {**DEFAULTS, **saved["settings"]}
+        if saved.get("preset_revision",0)<1:
+            # Preserve old assignments, including explicit empties. Remove only new
+            # default phrases that would shadow an existing user binding.
+            for hero in library.heroes:
+                actions=library.actions(saved,hero)
+                overrides=saved["profiles"].get(hero,{})
+                taken={w for a in actions if a.group in ("items","other") or "aliases" in overrides.get(a.id,{}) for w in phrases(a.aliases)}
+                for a in library.base[hero]:
+                    if "aliases" not in overrides.get(a.id,{}) and taken.intersection(phrases(a.aliases)):
+                        remaining=[w for w in phrases(a.aliases) if w not in taken]
+                        saved["profiles"].setdefault(hero,{}).setdefault(a.id,{})["aliases"]=", ".join(remaining)
+            saved["preset_revision"]=1
+        library.validate(saved)
+        return saved
 
     def commit(self, edit, all_heroes=False):
         new = copy.deepcopy(self.state)
         edit(new)
         self.lib.validate(new, None if all_heroes else [new["hero"]])
-        safe_write(self.path, new)
+        first_write = not self.path.exists() and not self.backup.exists()
+        safe_write(self.backup, new if first_write else self.state)
+        try:
+            safe_write(self.path, new)
+        except OSError:
+            if first_write:
+                self.backup.unlink(missing_ok=True)
+            raise
         self.state = new
 
     def export_profile(self, path):
@@ -277,6 +316,9 @@ class Event:
     input_ms: float | None
 
 
+MAX_COMMAND_AGE_S = 1.25
+
+
 class Dispatcher:
     def __init__(self, send, foreground, clock=time.monotonic):
         self.send = send
@@ -292,6 +334,8 @@ class Dispatcher:
         ok = False
         if not enabled:
             reason = "Распознавание приостановлено"
+        elif not math.isfinite(ended_at) or not 0 <= now - ended_at <= MAX_COMMAND_AGE_S:
+            reason = "Устаревший результат"
         elif not action:
             reason = "Фраза вне словаря"
         elif not math.isfinite(confidence) or confidence < settings["confidence"] / 100:
@@ -308,6 +352,8 @@ class Dispatcher:
             try:
                 if not test:
                     started = self.clock()
+                    if started - ended_at > MAX_COMMAND_AGE_S:
+                        raise ValueError("Устаревший результат")
                     self.send(action.key)
                     input_ms = (self.clock() - started) * 1000
                 self.recent[action.id] = now
@@ -322,8 +368,8 @@ class Dispatcher:
             reason,
             ok,
             test,
-            max(0, round((self.clock() - ended_at) * 1000)),
+            max(0, round((self.clock() - ended_at) * 1000)) if math.isfinite(ended_at) else 0,
             time.strftime("%H:%M:%S"),
-            max(0, round((now - ended_at) * 1000)),
+            max(0, round((now - ended_at) * 1000)) if math.isfinite(ended_at) else 0,
             input_ms,
         )

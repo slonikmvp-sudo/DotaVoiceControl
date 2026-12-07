@@ -118,3 +118,39 @@ class DesktopFlow(unittest.TestCase):
         ), patch.object(self.win, "error"):
             self.assertFalse(self.win.set_option("autostart", True))
             self.assertEqual([call.args for call in registry.call_args_list], [(True,), (False,)])
+
+    def test_mouse_drag_previews_percent_and_saves_once(self):
+        from PySide6 import QtCore as C, QtTest
+        win = self.win
+        win.navigate(4)
+        self.app.processEvents()
+        for title, key in [("Чувствительность", "sensitivity"), ("Порог уверенности", "confidence")]:
+            slider = next(s for s in win.findChildren(W.QSlider) if s.isVisible() and s.accessibleName() == title)
+            option = W.QStyleOptionSlider()
+            slider.initStyleOption(option)
+            handle = slider.style().subControlRect(W.QStyle.CC_Slider, option, W.QStyle.SC_SliderHandle, slider)
+            initial = win.settings[key]
+            preview = next(l for l in slider.parentWidget().findChildren(W.QLabel) if l.text() == f"{initial}%")
+            with patch.object(win.store, "commit", wraps=win.store.commit) as commit:
+                QtTest.QTest.mousePress(slider, C.Qt.LeftButton, pos=handle.center())
+                for x in [slider.width() // 2, slider.width() // 4]:
+                    pos = C.QPoint(x, handle.center().y())
+                    QtTest.QTest.mouseMove(slider, pos)
+                    self.assertNotEqual(initial, slider.sliderPosition())
+                    self.assertEqual(preview.text(), f"{slider.sliderPosition()}%")
+                    self.assertEqual(win.settings[key], initial)
+                    commit.assert_not_called()
+                QtTest.QTest.mouseRelease(slider, C.Qt.LeftButton, pos=pos)
+                commit.assert_called_once()
+                self.assertEqual(Store(win.store.lib, win.store.path).state["settings"][key], slider.value())
+
+    def test_test_timing_does_not_show_previous_game_input(self):
+        win = self.win
+        win.last_sent = win.dispatch.evaluate("хук", 1, time.monotonic(), win.index,
+                                               win.settings, enabled=True, test=True)
+        win.last_sent.input_ms = 18.75
+        win.navigate(5)
+        win.recognized(win.serial, "хук", 1, time.monotonic())
+        self.assertTrue(win.last.test)
+        self.assertIn("не отправлялся", win.views["timing"].text())
+        self.assertNotIn("18.75", win.views["timing"].text())

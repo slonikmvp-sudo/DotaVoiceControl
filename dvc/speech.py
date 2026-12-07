@@ -167,7 +167,7 @@ def report(result, origin, emit):
     if result and result.get("text"):
         words = result.get("result") or []
         confidence = min((w.get("conf", 0.0) for w in words), default=0.0)
-        ended = origin + words[-1]["end"] if words else time.monotonic()
+        ended = origin + words[-1].get("end", math.nan) if words else math.nan
         emit(normalize(result["text"]), confidence, ended)
 
 

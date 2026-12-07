@@ -5,10 +5,10 @@ OutFile "${STAGE}/DotaVoiceControl.exe"
 RequestExecutionLevel user
 SilentInstall silent
 Icon "${PROJECT}/assets/ui/app.ico"
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.2.1.0"
 VIAddVersionKey "ProductName" "Dota Voice Control"
 VIAddVersionKey "FileDescription" "Dota Voice Control"
-VIAddVersionKey "FileVersion" "1.2.0"
+VIAddVersionKey "FileVersion" "1.2.1"
 VIAddVersionKey "LegalCopyright" "Dota Voice Control contributors"
 !include "FileFunc.nsh"
 Section
