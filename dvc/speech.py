@@ -171,6 +171,10 @@ def report(result, origin, emit):
         emit(normalize(result["text"]), confidence, ended)
 
 
+CAPTURE_BLOCKS = 14
+MAX_CAPTURE_AGE = CAPTURE_BLOCKS * 0.020  # seconds, measured from the first ADC sample
+
+
 class Capture:
     def __init__(self, status, level, result, vocabulary, preload=None, diagnostics=None):
         self.diagnostics = diagnostics
@@ -257,20 +261,23 @@ class Capture:
             except sd.PortAudioError:
                 rate = int(info["default_samplerate"])
             frames = max(1, rate // 50)
-            blocks = queue.Queue(maxsize=14)
-            lost = threading.Event()
+            blocks = queue.Queue(maxsize=CAPTURE_BLOCKS)
+            dropped = 0
+            overflows = 0
 
             def callback(indata, count, clock, flags):
+                nonlocal dropped, overflows
                 if flags.input_overflow:
-                    lost.set()
+                    overflows += 1
                 age = clock.currentTime - clock.inputBufferAdcTime
-                if clock.inputBufferAdcTime <= 0 or not 0 <= age < 1.0:
+                if clock.inputBufferAdcTime <= 0 or not math.isfinite(age) or age < 0:
                     age = count / rate
-                start = time.monotonic() - age
+                arrived = time.monotonic()
+                start = arrived - age
                 try:
-                    blocks.put_nowait((bytes(indata), start))
+                    blocks.put_nowait((bytes(indata), start, arrived))
                 except queue.Full:
-                    lost.set()
+                    dropped += max(1, round(count / frames))
 
             stream = sd.RawInputStream(
                 device=device,
@@ -285,16 +292,31 @@ class Capture:
             self.status(serial, "Слушает")
             from .endpoint import SpeechSegmenter
             segment = SpeechSegmenter(model,settings.get("mode","balanced"))
+            seen_drops = seen_overflows = 0
             pending = bytearray()
             resampler = None
             last_level = 0.0
             while serial == self.serial and not self.done:
                 try:
-                    pcm, start = blocks.get(timeout=0.5)
+                    pcm, start, arrived = blocks.get(timeout=0.5)
                 except queue.Empty:
                     raise RuntimeError("Нет данных с устройства")
-                if lost.is_set() or not stream.active:
+                if not stream.active:
                     raise RuntimeError("Прерван поток аудио")
+                current_drops, current_overflows = dropped, overflows
+                dequeued = time.monotonic()
+                if ((current_drops, current_overflows) != (seen_drops, seen_overflows)
+                        or dequeued - start > MAX_CAPTURE_AGE):
+                    # A gap invalidates both decoder state and the partial resampler frame.
+                    # Discard queued audio instead of applying it after the worker catches up.
+                    for _ in range(blocks.qsize()):
+                        blocks.get_nowait()
+                    seen_drops, seen_overflows = current_drops, current_overflows
+                    model.restart()
+                    segment = SpeechSegmenter(model, settings.get("mode", "balanced"))
+                    pending.clear()
+                    resampler = None
+                    continue
                 if rate != 16000:
                     pcm, resampler = audioop.ratecv(pcm, 2, 1, rate, 16000, resampler)
                 cursor = start-len(pending)/32000
@@ -314,7 +336,8 @@ class Capture:
                         last_level = time.monotonic()
                     del pending[:640]
                     cursor += .02
-                    if result and serial == self.serial:
+                    if (result and serial == self.serial and time.monotonic() - start <= MAX_CAPTURE_AGE
+                            and (dropped, overflows) == (seen_drops, seen_overflows)):
                         report(result,result["origin"],lambda *args:self.result(serial,*args))
 
     def close(self):
