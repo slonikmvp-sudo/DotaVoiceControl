@@ -25,6 +25,7 @@ class SpeechSegmenter:
     def feed(self, frame, start, sensitivity=65, noise=True):
         rms = audioop.rms(frame, 2)
         speech = self.vad.is_speech(frame, 16000)
+        self.vad_speech = speech
         if not speech:
             self.floor = .94 * self.floor + .06 * min(rms, 900)
         # Map the slider to a microphone admission level, in dBFS, without gain.

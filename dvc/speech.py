@@ -332,7 +332,8 @@ class Capture:
                             self.diagnostics(serial, (rms, processed, threshold, voiced, sensitivity,
                                                       noise, settings["mode"], model.language,
                                                       info.get("name", name), rate,
-                                                      segment.short_segments, segment.long_segments))
+                                                      segment.short_segments, segment.long_segments,
+                                                      segment.floor, segment.vad_speech))
                         last_level = time.monotonic()
                     del pending[:640]
                     cursor += .02

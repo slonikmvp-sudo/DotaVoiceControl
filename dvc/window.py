@@ -8,6 +8,7 @@ import time
 import uuid
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from .core import DATA, KEYS, ROOT, VERSION, Dispatcher, Library, index_actions, phrases
+from .calibration import CalibrationDialog
 from .catalog import activate_library, update_library
 from . import platform_win as win
 from .speech import Capture, list_devices
@@ -95,6 +96,7 @@ class Window(W.QMainWindow):
         self.last = None
         self.last_sent = None
         self.missing = []
+        self.calibration = None
         self.update_busy = False
         self.update_text = ""
         self.closing = False
@@ -254,8 +256,10 @@ class Window(W.QMainWindow):
         self.mic_state = "Загрузка…" if self.active else ("Аварийный стоп" if self.emergency else "Пауза")
         with self.gate:
             self.dispatch.recent.clear()
-            self.serial = self.capture.configure(self.settings if self.active else None, self.index)
-            self.routing = (self.serial,self.active,self.page==5,self.index,self.settings)
+            calibrating = self.calibration is not None
+            listening = self.active or calibrating
+            self.serial = self.capture.configure(self.settings if listening else None, self.index)
+            self.routing = (self.serial, listening, calibrating or self.page == 5, self.index, self.settings)
         if "diagnostics" in self.views:
             self.views["diagnostics"].setText(self.mic_state)
         self.refresh_audio()
@@ -292,7 +296,7 @@ class Window(W.QMainWindow):
         return True
 
     def toggle(self, checked=False, global_key=False):
-        if self.emergency and global_key:
+        if self.calibration is not None or (self.emergency and global_key):
             return
         next_state = not self.active
         changes = {"emergency": False}
@@ -313,6 +317,9 @@ class Window(W.QMainWindow):
         )
 
     def panic(self):
+        if self.calibration is not None:
+            self.calibration.reject()
+            self.calibration = None
         self.active = False
         self.emergency = True
         self.configure()
@@ -869,6 +876,61 @@ class Window(W.QMainWindow):
         l.addWidget(self.views["missing"])
         wrap.addWidget(w)
 
+    def calibration_phrases(self):
+        russian = self.settings["language"] == "ru"
+        # Prefer distinct abilities so calibration covers several pronunciations.
+        groups = {}
+        for phrase, action in self.index.items():
+            if action.group in ("items", "other") or phrase in self.missing:
+                continue
+            if any("а" <= c <= "я" or c == "ё" for c in phrase) != russian:
+                continue
+            groups.setdefault(action.id, []).append(phrase)
+        return [words[0] for words in groups.values()] + [
+            word for words in groups.values() for word in words[1:]
+        ]
+
+    def start_calibration(self):
+        if self.calibration is not None or self.emergency or self.closing:
+            return
+        dialog = CalibrationDialog(self, self.calibration_phrases(), self.settings)
+        dialog.sensitivity_preview.connect(
+            lambda value: setattr(self.capture, "controls", (value, self.capture.controls[1])))
+        self.calibration = dialog
+        try:
+            self.configure()
+            accepted = dialog.exec() == W.QDialog.Accepted
+            if accepted and self.calibration is dialog and not self.closing:
+                def apply(state):
+                    state["before_calibration"] = {key: state["settings"][key] for key in dialog.recommendations}
+                    state["settings"].update(dialog.recommendations)
+                self.store.commit(apply)
+        except (ValueError, OSError) as exc:
+            self.error(str(exc))
+        finally:
+            self.calibration = None
+            dialog.deleteLater()
+            if not self.closing:
+                self.capture.controls = (self.settings["sensitivity"], self.capture.controls[1])
+                self.configure()
+                self.render()
+        if dialog.manual_requested and not self.closing and not self.emergency:
+            self.navigate(5)
+
+    def undo_calibration(self):
+        def restore(state):
+            previous = state.pop("before_calibration", {})
+            for key in ("confidence", "sensitivity"):
+                if key in previous:
+                    state["settings"][key] = previous[key]
+        try:
+            self.store.commit(restore)
+        except (ValueError, OSError) as exc:
+            self.error(str(exc))
+            return
+        self.configure()
+        self.render()
+
     def settings_page(self, wrap):
         top = box(vertical=False, gap=15)
         wrap.addLayout(top)
@@ -893,6 +955,12 @@ class Window(W.QMainWindow):
         modes.currentIndexChanged.connect(lambda i:self.set_option("mode",modes.itemData(i)))
         l.addWidget(label("Режим распознавания","muted"))
         l.addWidget(modes)
+        calibrate = button("Калибровка микрофона", self.start_calibration)
+        self.views["calibrate"] = calibrate
+        calibrate.setEnabled(not self.emergency)
+        l.addWidget(calibrate)
+        if self.store.state.get("before_calibration"):
+            l.addWidget(button("Вернуть параметры до калибровки", self.undo_calibration))
         row = box(vertical=False)
         row.addWidget(label("Интервал защиты от повторов", "muted"))
         row.addStretch()
@@ -998,6 +1066,8 @@ class Window(W.QMainWindow):
     def grammar_status(self, serial, missing):
         if serial == self.serial:
             self.missing = missing
+            if self.calibration is not None:
+                self.calibration.set_phrases(self.calibration_phrases())
             self.refresh_audio()
 
     def audio_status(self, serial, text):
@@ -1006,15 +1076,21 @@ class Window(W.QMainWindow):
         if text != self.mic_state:
             self.log("Состояние микрофона", text, "mic")
         self.mic_state = text
+        if self.calibration is not None and text.startswith("Ожидание микрофона"):
+            self.calibration.disconnected(text)
         if text != "Слушает" and "diagnostics" in self.views:
             self.views["diagnostics"].setText(text)
         self.refresh_audio()
 
     def show_diagnostics(self, serial, snapshot):
-        if serial != self.serial or "diagnostics" not in self.views:
+        if serial != self.serial:
+            return
+        if self.calibration is not None:
+            self.calibration.observe(snapshot[0], snapshot[12], snapshot[13])
+        if "diagnostics" not in self.views:
             return
         (raw, processed, threshold, voiced, sensitivity, noise, mode, language, device, rate,
-         short_segments, long_segments) = snapshot
+         short_segments, long_segments) = snapshot[:12]
         def db(value):
             return f"{20 * math.log10(value / 32768):.1f}" if value else "−∞"
         settings = self.routing[4]
@@ -1036,6 +1112,8 @@ class Window(W.QMainWindow):
                 self.views["level_text"].setText(str(value) + "%")
 
     def refresh_audio(self):
+        if "calibrate" in self.views:
+            self.views["calibrate"].setEnabled(not self.emergency)
         test = self.page == 5
         self.voice.setText(
             ("  Пауза теста" if test else "  Приостановить")
@@ -1078,6 +1156,10 @@ class Window(W.QMainWindow):
 
     def display_event(self,serial,ev):
         if serial!=self.serial:
+            return
+        if self.calibration is not None:
+            if ev.test and ev.status != "Устаревший результат":
+                self.calibration.heard(ev.text, ev.confidence)
             return
         test,text,confidence=ev.test,ev.text,ev.confidence
         self.events.appendleft(ev)
@@ -1140,6 +1222,8 @@ class Window(W.QMainWindow):
             event.accept()
 
     def shutdown(self):
+        if self.calibration is not None:
+            self.calibration.reject()
         if self.closing:
             return
         with self.gate:
